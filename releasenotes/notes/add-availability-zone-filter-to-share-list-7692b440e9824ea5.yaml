@@ -1,0 +1,13 @@
+---
+features:
+  - |
+    Added ``availability_zone`` filter to the share list APIs
+    (``GET /v2/shares`` and ``GET /v2/shares/detail``).
+    This filter is available from API microversion 2.97. Requests using
+    an older microversion will silently ignore the parameter, preserving
+    backwards compatibility.
+fixes:
+  - |
+    Fixed a bug where passing ``availability_zone`` as a query parameter
+    to the share list API was silently ignored, causing shares from all
+    availability zones to be returned regardless of the value supplied.
