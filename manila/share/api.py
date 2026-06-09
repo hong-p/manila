@@ -359,13 +359,24 @@ class API(base.Base):
             else:
                 share_type_id = share_type['id']
                 if share_type_id != source_share['instance']['share_type_id']:
-                    msg = _("Invalid share type specified: the requested "
-                            "share type must match the type of the source "
-                            "share. If a share type is not specified when "
-                            "requesting a new share from a snapshot, the "
-                            "share type of the source share will be applied "
-                            "to the new share.")
-                    raise exception.InvalidInput(reason=msg)
+                    if not CONF.use_scheduler_creating_share_from_snapshot:
+                        msg = _("Invalid share type specified: the requested "
+                                "share type must match the type of the source "
+                                "share. If a share type is not specified when "
+                                "requesting a new share from a snapshot, the "
+                                "share type of the source share will be "
+                                "applied to the new share.")
+                        raise exception.InvalidInput(reason=msg)
+                    # When the scheduler is enabled for snapshot-based share
+                    # creation, a different share type is allowed. The
+                    # CreateFromSnapshotFilter will enforce that both backends
+                    # share the same replication_domain, ensuring the
+                    # underlying storage can handle the cross-backend transfer.
+                    LOG.debug("Allow different share type '%(new_type)s' for "
+                              "share creation from snapshot. Scheduler will "
+                              "validate backend compatibility via "
+                              "replication_domain.",
+                              {'new_type': share_type_id})
 
         supported_share_protocols = (
             proto.upper() for proto in CONF.enabled_share_protocols)

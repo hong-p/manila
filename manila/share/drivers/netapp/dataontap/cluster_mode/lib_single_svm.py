@@ -27,6 +27,7 @@ from oslo_utils import netutils
 
 from manila import exception
 from manila.i18n import _
+from manila.share import utils as share_utils
 from manila.share.drivers.netapp.dataontap.cluster_mode import data_motion
 from manila.share.drivers.netapp.dataontap.cluster_mode import lib_base
 from manila.share.drivers.netapp import utils as na_utils
@@ -180,6 +181,39 @@ class NetAppCmodeSingleSVMFileStorageLibrary(
         if ipv6:
             versions.append(6)
         return versions
+
+    @na_utils.trace
+    def create_share_from_snapshot(self, context, share, snapshot,
+                                   share_server=None, parent_share=None):
+        """Creates a share from a snapshot, setting up vserver peering if
+        the source and destination reside on different clusters."""
+        if (parent_share and
+                parent_share['host'] != share['host'] and
+                self._have_cluster_creds):
+            dm_session = data_motion.DataMotionSession()
+            src_vserver = dm_session.get_vserver_from_share(parent_share)
+            dest_vserver = self._vserver
+
+            src_backend = share_utils.extract_host(
+                parent_share['host'], level='backend_name')
+            src_client = data_motion.get_client_for_backend(
+                src_backend, vserver_name=src_vserver)
+
+            src_cluster = src_client.get_cluster_name()
+            dest_cluster = self._client.get_cluster_name()
+
+            if src_cluster != dest_cluster:
+                if not self._client.get_vserver_peers(dest_vserver,
+                                                      src_vserver):
+                    self._client.create_vserver_peer(
+                        dest_vserver, src_vserver,
+                        peer_cluster_name=src_cluster)
+                    src_client.accept_vserver_peer(src_vserver, dest_vserver)
+
+        return super(NetAppCmodeSingleSVMFileStorageLibrary,
+                     self).create_share_from_snapshot(
+            context, share, snapshot,
+            share_server=share_server, parent_share=parent_share)
 
     def _get_backup_vserver(self, backup, share_server=None):
 
